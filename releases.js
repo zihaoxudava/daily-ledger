@@ -1,5 +1,10 @@
 export const releases = [
   {
+    version:'1.7.3',
+    title:'统计新增全部时间',
+    changes:['一览当前账本的累计收入、净支出、结余和历年收支。点汇总金额、年份或分类可以查看对应账单。'],
+  },
+  {
     version:'1.7.2',
     title:'iPhone／iPad 桌面小组件',
     changes:['通过免费 Scriptable 小组件在主屏幕快速记录支出或收入，再用 CSV 批量导入现有账本。安装步骤在使用手册。'],

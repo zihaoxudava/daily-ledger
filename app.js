@@ -30,7 +30,7 @@ const releaseSeenKey = 'daily-ledger-seen-release';
 const updateViewKey = 'daily-ledger-update-view';
 const ui = {
   month:today().slice(0,7), filter:{query:'',type:'',account:'',group:'',all:false,attachments:false}, limit:50,
-  year:false, categoryKind:'expense', openGroups:new Set(), offlineReady:false,
+  reportRange:'month', categoryKind:'expense', openGroups:new Set(), offlineReady:false,
   monthOverviewYear:Number(today().slice(0,4)),
   entrySelection:null,
   drillLimit:50, savingDays:14, depositLimit:30,
@@ -91,7 +91,7 @@ try {
     ui.month=view.month;
     ui.filter=view.filter;
     ui.limit=view.limit;
-    ui.year=view.year;
+    ui.reportRange=view.reportRange ?? (view.year ? 'year' : 'month');
     ui.monthOverviewYear=view.monthOverviewYear;
     updateScroll=view.scroll;
   }
@@ -1718,7 +1718,7 @@ const actions = {
   rule:id=>openRule(book.rules.find(rule=>rule.id===id)),
   'category-kind':id=>{ ui.categoryKind=id; render(); },
   period:id=>{
-    const month=shiftMonth(ui.month,Number(id)*(page==='reports'&&ui.year?12:1));
+    const month=shiftMonth(ui.month,Number(id)*(page==='reports'&&ui.reportRange==='year'?12:1));
     if (validMonth(month)) {
       ui.month=month;
       ui.entrySelection?.clear();
@@ -1745,7 +1745,7 @@ const actions = {
     ui.limit=50;
     renderRecordResults();
   },
-  'report-range':id=>{ ui.year=id==='year'; render(); },
+  'report-range':id=>{ ui.reportRange=id; render(); },
   'load-more':()=>{ ui.limit+=50; renderRecordResults(); },
   close:()=>{ if (!busy) closeModal(); },
   reload:()=>{ if (android && nativeRelease) android.openUpdate(nativeRelease.versionCode); else location.reload(); },
@@ -1955,8 +1955,8 @@ function queueAutomaticReload() {
       return;
     }
     try {
-      const {month,filter,limit,year,monthOverviewYear}=ui;
-      sessionStorage.setItem(updateViewKey,JSON.stringify({month,filter,limit,year,monthOverviewYear,scroll:scrollY}));
+      const {month,filter,limit,reportRange,monthOverviewYear}=ui;
+      sessionStorage.setItem(updateViewKey,JSON.stringify({month,filter,limit,reportRange,monthOverviewYear,scroll:scrollY}));
     } catch {}
     location.reload();
   },1600);

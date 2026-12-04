@@ -226,12 +226,15 @@ details.group section { padding:0 0 10px 16px; }
 .bar { width:25%; background:linear-gradient(180deg,#78a68d,#3b6f58); border-radius:100px; min-width:5px; }
 .bar.income { background:linear-gradient(180deg,#cae589,#9ebe57); }
 .year-bars { grid-template-columns:repeat(12,minmax(34px,1fr)); overflow-x:auto; }
+.all-time-bars { grid-template-columns:repeat(var(--report-years),minmax(48px,1fr)); overflow-x:auto; }
+.all-time-bars .report-bar { max-width:34px; }
 .report-bar,.report-month { background:transparent; border:0; color:inherit; padding:0; }
 .report-bar { display:flex; align-items:flex-end; justify-content:center; width:48%; min-width:0; height:100%; }
 .report-bar .bar { width:64%; }
 .report-bar:hover { background:var(--bg); border-radius:100px; }
 .report-month { width:100%; min-height:30px; white-space:nowrap; }
 .report-metric { text-align:left; }
+.report-metric b { overflow-wrap:anywhere; }
 .report-metric span { display:flex; align-items:center; justify-content:space-between; }
 .report-metric .icon,.category-line .icon { width:16px; height:16px; color:var(--muted); }
 .report-metric:hover,.category-line:is(button):hover,.report-month:hover { background:var(--soft); }

@@ -141,6 +141,7 @@ export function entryRow(book, entry, selection=null) {
 }
 
 const colors = ['#3e7859','#90a94b','#5076a2','#ba845a','#846c9f','#c09b49','#5a928f','#bd727a'];
+const reportPeriodName = key => key==='all' ? '全部时间' : key.length===4 ? `${key}年` : fmtMonth(key);
 const reportAction=(type,period='',group='')=>
   `data-action="report-detail" data-id="${type}" data-report-period="${esc(period)}" data-report-group="${esc(group)}"`;
 
@@ -295,30 +296,46 @@ function records(book,ui) {
       <section class="panel" id="records-list">${recordsList(book,ui)}</section>`;
 }
 
-function reportBars(book, month, yearly) {
+function reportBars(book, month, range) {
+  const yearly=range==='year';
+  const all=range==='all';
   const end = yearly ? `${month.slice(0,4)}-12` : month;
   const count = yearly ? 12 : 6;
-  const data=Array.from({length:count},(_,index)=>{
+  const byYear=new Map();
+  if (all) for (const entry of book.entries) {
+    const year=entry.date.slice(0,4);
+    if (!byYear.has(year)) byYear.set(year,[]);
+    byYear.get(year).push(entry);
+  }
+  const data=all ? [...byYear.keys()].sort().map(key=>({key,...totals(byYear.get(key))})) : Array.from({length:count},(_,index)=>{
     const key=shiftMonth(end,index-count+1);
     return {key,...totals(monthly(book,key))};
   });
+  if (!data.length) return empty('reports','暂无收支记录');
   const max = Math.max(1,...data.flatMap(row=>[row.income,row.expense]));
   const bar=(key,type,title,amount)=>`<button type="button" class="report-bar" ${reportAction(type,key)}
-    aria-label="${fmtMonth(key)} ${title} ${money(amount)}"><i class="bar ${type}" style="height:${Math.max(0,amount)*100/max}%"></i></button>`;
+    aria-label="${reportPeriodName(key)} ${title} ${money(amount)}"><i class="bar ${type}" style="height:${Math.max(0,amount)*100/max}%"></i></button>`;
   const plot=data.map(({key,income,expense})=>
     `<div class="bar-cell"><div class="bar-area">${bar(key,'income','收入',income)}${bar(key,'expense','净支出',expense)}</div>
-    <button type="button" class="report-month" ${reportAction('balance',key)} aria-label="${fmtMonth(key)}收支明细">${Number(key.slice(5))}月</button></div>`).join('');
-  return `<div class="bars ${yearly?'year-bars':''}">${plot}</div><div class="legend"><span><i class="income"></i>收入</span><span><i></i>净支出</span></div>`;
+    <button type="button" class="report-month" ${reportAction('balance',key)} aria-label="${reportPeriodName(key)}收支明细">${all?key:`${Number(key.slice(5))}月`}</button></div>`).join('');
+  const grid=all ? `class="bars all-time-bars" style="--report-years:${data.length}"` : `class="bars${yearly?' year-bars':''}"`;
+  return `<div ${grid}>${plot}</div><div class="legend"><span><i class="income"></i>收入</span><span><i></i>净支出</span></div>`;
 }
 function reports(book,ui) {
-  const periodKey = ui.year ? ui.month.slice(0,4) : ui.month;
-  const entries = book.entries.filter(entry => entry.date.startsWith(periodKey));
+  const all=ui.reportRange==='all';
+  const yearly=ui.reportRange==='year';
+  const periodKey=all ? 'all' : yearly ? ui.month.slice(0,4) : ui.month;
+  const entries=all ? book.entries : book.entries.filter(entry=>entry.date.startsWith(periodKey));
   const {income,expense,net} = totals(entries);
   const metric=(text,type,amount)=>`<button type="button" class="panel metric report-metric" ${reportAction(type,periodKey)}><span>${text}${icon('right')}</span>${value(amount)}</button>`;
-  return header('统计','查看收支趋势和分类支出',period(ui.month,ui.year)) +
-    `<div class="inline-actions"><div class="segments"><button data-action="report-range" data-id="month" ${selected(ui.year,false)}>按月</button><button data-action="report-range" data-id="year" ${selected(ui.year,true)}>按年</button></div></div>
-     <div class="metric-grid">${metric('收入','income',income)}${metric('净支出','expense',expense)}${metric('结余','balance',net)}</div>
-     <div class="lower-grid"><section class="panel">${panelHead(ui.year?'全年趋势':'近 6 个月趋势')}${reportBars(book,ui.month,ui.year)}</section><section class="panel">${panelHead('分类支出')}${breakdown(book,entries,periodKey)}</section></div>`;
+  const ranges=[['month','按月'],['year','按年'],['all','全部时间']].map(([id,title])=>
+    `<button type="button" data-action="report-range" data-id="${id}" ${selected(ui.reportRange,id)}>${title}</button>`).join('');
+  const prefix=all?'累计':'';
+  const trendTitle=all?'历年收支':yearly?'全年趋势':'近 6 个月趋势';
+  return header('统计',all?'当前账本的全部收支':'查看收支趋势和分类支出',all?'':period(ui.month,yearly)) +
+    `<div class="inline-actions"><div class="segments" role="group" aria-label="统计范围">${ranges}</div></div>
+     <div class="metric-grid">${metric(prefix+'收入','income',income)}${metric('净支出','expense',expense)}${metric(prefix+'结余','balance',net)}</div>
+     <div class="lower-grid"><section class="panel">${panelHead(trendTitle)}${reportBars(book,ui.month,ui.reportRange)}</section><section class="panel">${panelHead('分类支出')}${breakdown(book,entries,periodKey)}</section></div>`;
 }
 
 function reportDetail(book,ui) {
@@ -326,14 +343,14 @@ function reportDetail(book,ui) {
   const scope=ui.reportDetail;
   if (!scope) return header('统计明细','',back);
   const {period,kind,group}=scope;
-  const entries=latest([...book.entries].reverse().filter(entry=>entry.date.startsWith(period) &&
+  const entries=latest([...book.entries].reverse().filter(entry=>(period==='all' || entry.date.startsWith(period)) &&
     (kind==='income'?entry.type==='income':kind==='expense'?['expense','refund'].includes(entry.type):entry.type!=='transfer') &&
     (!group || categoryOf(book,entry.category)?.group===group)));
   const title=groupOf(book,group)?.name ?? {income:'收入',expense:'净支出',balance:'收支'}[kind];
   const summary=totals(entries);
   const amount=summary[kind==='balance'?'net':kind];
   const rows=entries.slice(0,ui.drillLimit);
-  const periodName=period.length===4?`${period}年`:fmtMonth(period);
+  const periodName=reportPeriodName(period);
   return header(`${esc(title)}明细`,periodName,back)+`<section class="panel">
     ${panelHead(`${periodName} · ${entries.length} 笔`,value(amount))}
     ${rows.length?datedRows(book,rows):empty('records','该范围没有账目')}
