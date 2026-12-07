@@ -92,6 +92,7 @@ try {
     ui.filter=view.filter;
     ui.limit=view.limit;
     ui.reportRange=view.reportRange ?? (view.year ? 'year' : 'month');
+    if (validDate(view.reportDay)) ui.reportDay=view.reportDay;
     ui.monthOverviewYear=view.monthOverviewYear;
     updateScroll=view.scroll;
   }
@@ -1746,6 +1747,13 @@ const actions = {
     renderRecordResults();
   },
   'report-range':id=>{ ui.reportRange=id; render(); },
+  'report-day-shift':id=>{
+    const day=new Date(`${ui.reportDay ?? today()}T00:00:00Z`);
+    day.setUTCDate(day.getUTCDate()+Number(id));
+    const next=day.toISOString().slice(0,10);
+    if (validDate(next)) { ui.reportDay=next; render(); }
+  },
+  'report-today':()=>{ ui.reportDay=undefined; render(); },
   'load-more':()=>{ ui.limit+=50; renderRecordResults(); },
   close:()=>{ if (!busy) closeModal(); },
   reload:()=>{ if (android && nativeRelease) android.openUpdate(nativeRelease.versionCode); else location.reload(); },
@@ -1811,6 +1819,11 @@ document.addEventListener('input',event=>{
   renderRecordResults();
 });
 document.addEventListener('change',event=>{
+  if (event.target.id==='report-day') {
+    if (validDate(event.target.value)) ui.reportDay=event.target.value;
+    render();
+    return;
+  }
   if (!dialog.open) return;
   const {name,value}=event.target;
   if (modal.kind==='ledger' && ['style','icon'].includes(name)) updateLedgerLook();
@@ -1955,8 +1968,8 @@ function queueAutomaticReload() {
       return;
     }
     try {
-      const {month,filter,limit,reportRange,monthOverviewYear}=ui;
-      sessionStorage.setItem(updateViewKey,JSON.stringify({month,filter,limit,reportRange,monthOverviewYear,scroll:scrollY}));
+      const {month,filter,limit,reportRange,reportDay,monthOverviewYear}=ui;
+      sessionStorage.setItem(updateViewKey,JSON.stringify({month,filter,limit,reportRange,reportDay,monthOverviewYear,scroll:scrollY}));
     } catch {}
     location.reload();
   },1600);

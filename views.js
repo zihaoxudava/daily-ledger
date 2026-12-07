@@ -141,7 +141,12 @@ export function entryRow(book, entry, selection=null) {
 }
 
 const colors = ['#3e7859','#90a94b','#5076a2','#ba845a','#846c9f','#c09b49','#5a928f','#bd727a'];
-const reportPeriodName = key => key==='all' ? '全部时间' : key.length===4 ? `${key}年` : fmtMonth(key);
+function reportPeriodName(key) {
+  if (key==='all') return '全部时间';
+  if (key.length===4) return `${key}年`;
+  if (key.length===10) return `${key.slice(0,4)}年${fmtDate(key)}`;
+  return fmtMonth(key);
+}
 const reportAction=(type,period='',group='')=>
   `data-action="report-detail" data-id="${type}" data-report-period="${esc(period)}" data-report-group="${esc(group)}"`;
 
@@ -321,21 +326,37 @@ function reportBars(book, month, range) {
   const grid=all ? `class="bars all-time-bars" style="--report-years:${data.length}"` : `class="bars${yearly?' year-bars':''}"`;
   return `<div ${grid}>${plot}</div><div class="legend"><span><i class="income"></i>收入</span><span><i></i>净支出</span></div>`;
 }
+function dailyReportPanel(book,entries,date) {
+  const rows=latest(entries.filter(entry=>entry.type!=='transfer').reverse());
+  const more=rows.length>5 ? `<button type="button" class="link-button" ${reportAction('balance',date)}>查看全部</button>` : '';
+  const summary=panelHead(`当日账单 <span class="muted">· ${rows.length} 笔</span>`,more);
+  return summary+(rows.length
+    ? `<div class="transactions">${rows.slice(0,5).map(entry=>entryRow(book,entry)).join('')}</div>`
+    : empty('records','当天没有收支记录'));
+}
+
 function reports(book,ui) {
   const all=ui.reportRange==='all';
   const yearly=ui.reportRange==='year';
-  const periodKey=all ? 'all' : yearly ? ui.month.slice(0,4) : ui.month;
+  const daily=ui.reportRange==='day';
+  const reportDay=ui.reportDay ?? today();
+  const periodKey=all ? 'all' : daily ? reportDay : yearly ? ui.month.slice(0,4) : ui.month;
   const entries=all ? book.entries : book.entries.filter(entry=>entry.date.startsWith(periodKey));
   const {income,expense,net} = totals(entries);
   const metric=(text,type,amount)=>`<button type="button" class="panel metric report-metric" ${reportAction(type,periodKey)}><span>${text}${icon('right')}</span>${value(amount)}</button>`;
-  const ranges=[['month','按月'],['year','按年'],['all','全部时间']].map(([id,title])=>
+  const ranges=[['day','按日'],['month','按月'],['year','按年'],['all','全部时间']].map(([id,title])=>
     `<button type="button" data-action="report-range" data-id="${id}" ${selected(ui.reportRange,id)}>${title}</button>`).join('');
-  const prefix=all?'累计':'';
+  const prefix=all?'累计':daily?'当日':'';
+  const dateControl=daily ? `<div class="inline-actions report-date">
+    ${periodArrows('天',reportDay!=='2000-01-01',`<input type="date" id="report-day" aria-label="统计日期" value="${reportDay}" min="2000-01-01" max="2099-12-31" required>`,reportDay!=='2099-12-31','report-day-shift')}
+    ${button('今天','report-today','neutral')}</div>` : '';
   const trendTitle=all?'历年收支':yearly?'全年趋势':'近 6 个月趋势';
-  return header('统计',all?'当前账本的全部收支':'查看收支趋势和分类支出',all?'':period(ui.month,yearly)) +
+  const summary=daily ? dailyReportPanel(book,entries,reportDay) : panelHead(trendTitle)+reportBars(book,ui.month,ui.reportRange);
+  return header('统计',daily?'日总结':all?'当前账本的全部收支':'查看收支趋势和分类支出',all||daily?'':period(ui.month,yearly)) +
     `<div class="inline-actions"><div class="segments" role="group" aria-label="统计范围">${ranges}</div></div>
+     ${dateControl}
      <div class="metric-grid">${metric(prefix+'收入','income',income)}${metric('净支出','expense',expense)}${metric(prefix+'结余','balance',net)}</div>
-     <div class="lower-grid"><section class="panel">${panelHead(trendTitle)}${reportBars(book,ui.month,ui.reportRange)}</section><section class="panel">${panelHead('分类支出')}${breakdown(book,entries,periodKey)}</section></div>`;
+     <div class="lower-grid"><section class="panel">${summary}</section><section class="panel">${panelHead('分类支出')}${breakdown(book,entries,periodKey)}</section></div>`;
 }
 
 function reportDetail(book,ui) {

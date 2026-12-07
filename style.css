@@ -106,6 +106,8 @@ body.has-wallpaper { isolation:isolate; }
 .period time { font-size:.91rem; min-width:92px; text-align:center; font-weight:700; }
 .period .month-trigger { display:flex; justify-content:center; gap:3px; align-items:center; width:auto; padding:0 6px; }
 .period .month-trigger .icon { width:14px; height:14px; color:var(--muted); }
+.report-date input[type="date"] { inline-size:9rem; border:0; background:transparent; padding-inline:7px; }
+.report-date .period button { width:36px; height:44px; }
 .month-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
 .month-tile { display:grid; align-content:start; gap:9px; min-height:111px; text-align:left; padding:15px; border-radius:15px; }
 .month-tile:hover,.month-tile[aria-current] { background:var(--soft); border-color:#88ad90; }
