@@ -79,8 +79,8 @@ export async function readBackupFile(file,askPassword) {
     let parsed;
     try { parsed=JSON.parse(await file.text()); }
     catch { throw new Error('请选择日常账本导出的 DLBAK、ZIP 或 JSON 备份。') }
-    const {attachmentFiles,...data}=parsed ?? {};
-    const book=validate(data);
+    const {attachmentFiles,book:inner,format,...data}=parsed ?? {}
+    const book=validate(format===backupFormat?inner:data)
     return {book,files:restoreAttachmentFiles(book,attachmentFiles)};
   }
   const zip=await zipTools();

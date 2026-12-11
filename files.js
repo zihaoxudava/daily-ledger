@@ -1,5 +1,5 @@
 import { types } from './catalog.js';
-import { categoryOf, groupOf, accountOf, parseMoney, uid, validDate, validTime } from './store.js';
+import { categoryOf, groupOf, accountOf, parseMoney, uid, validDate, validTime, MAX_CATEGORIES } from './store.js'
 import { android, saveNativeDownload } from './native.js';
 
 const headers = ['日期','类型','金额','账户','转入账户','分类组','分类','备注','记录编号','时间'];
@@ -57,6 +57,8 @@ export function parseCSV(raw,allowPadding=false) {
 function findOrAdd(list, predicate, fields) {
   let item = list.find(predicate);
   if (!item) {
+    const [name,limit]=fields.group?['分类',MAX_CATEGORIES]:fields.icon?['分类组',300]:['账户',300]
+    if (list.length>=limit) throw new Error(`${name}最多 ${limit} 个，请先整理后再导入。`)
     item = { id:uid(), ...fields };
     list.push(item);
   }
@@ -70,6 +72,8 @@ export function importCSV(book, raw) {
     throw new Error('表头不匹配，请先下载 CSV 模板，保留原有列名。');
   }
   const ids = new Set(book.entries.map(entry => entry.id));
+  const fingerprint=({date,type,amount,account,category,note})=>[date,type,amount,account,category,note].join('\u0001')
+  const existing=new Set(book.entries.map(fingerprint))
   let added=0, skipped=0;
   rows.forEach((row,index) => {
     if (row.every(cell => !cell.trim())) return;
@@ -103,6 +107,10 @@ export function importCSV(book, raw) {
         const kind = type === 'income' ? 'income' : 'expense';
         const group = findOrAdd(book.groups, g => g.type===kind && g.name===groupName, {name:groupName,type:kind,icon:'📁'});
         category = findOrAdd(book.categories, item => item.group===group && item.name===categoryName, {group,name:categoryName,archived:false});
+      }
+      if (!providedId && existing.has(fingerprint({date,type,amount,account,category,note}))) {
+        skipped++
+        return
       }
       const id = providedId || uid();
       book.entries.push({id,type,date,account,to,category,note,amount,...(time?{time}:{})});

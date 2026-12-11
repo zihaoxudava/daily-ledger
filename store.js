@@ -10,7 +10,7 @@ const KEY = 'ledger';
 const PATHS = 'attachment-paths';
 const UNDO = 'restore-undo';
 const attachmentKey = id => `attachment:${id}`;
-const MAX_CATEGORIES = 2000;
+export const MAX_CATEGORIES = 2000
 let opening;
 let nativeWrite=Promise.resolve();
 
@@ -189,6 +189,17 @@ export function validate(book) {
   return book;
 }
 
+const ledgerKeys=new Set(['version','groups','categories','accounts','entries','budgets','rules','debts',
+  'savings','savingDeposits','ledgers','wallpapers','autoCapture','dailyCheckIn'])
+const entryKeys=new Set(['id','date','time','type','amount','account','to','category','note','attachments','statement'])
+
+function pickKnown(value,keys) {
+  for (const key of Object.keys(value)) {
+    if (!keys.has(key)) return Object.fromEntries(Object.entries(value).filter(([name])=>keys.has(name)))
+  }
+  return value
+}
+
 function validateLedger(book) {
   if (!book || book.version !== 1) throw new Error('请选择日常账本格式的 JSON 备份。');
   book=withDefaults(book);
@@ -228,7 +239,9 @@ function validateLedger(book) {
       payment.date>=debt.date && validText(payment.note,160,true),60000);
     return debtRemaining(debt)>=0;
   },60000);
-  return book;
+  book=pickKnown(book,ledgerKeys)
+  book.entries=book.entries.map(entry=>pickKnown(entry,entryKeys))
+  return book
 }
 
 function connect() {
