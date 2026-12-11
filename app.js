@@ -111,13 +111,15 @@ const motion = matchMedia('(prefers-reduced-motion: no-preference)');
 let pageAnimation, toastAnimation, dialogExit, highlightedNav;
 let wallKey,wallMediaKey,wallURL,wallTask=0;
 const wallLayer=$('#page-wallpaper');
-const defaultStatusTint='#f4f6f3';
+const darkMode=matchMedia('(prefers-color-scheme: dark)')
+darkMode.addEventListener('change',()=>{
+  if (book) tintStatusBar(wallpaperFor(ui.root,page),wallLayer.firstElementChild)
+})
 const wallpaperFormats=[...wallpaperImages,...wallpaperVideos];
 const wallpaperObjectPosition=wall=>`${wall.positionX ?? 'center'} ${wall.position}`;
 
 function tintStatusBar(wall,media) {
-  if (!navigator.standalone) return;
-  let tint=wall?.color || defaultStatusTint;
+  let tint=wall?.color || (darkMode.matches?'#111815':'#f4f6f3')
   let gradient='';
   if (wall) {
     const canvas=document.createElement('canvas');
@@ -145,7 +147,7 @@ function tintStatusBar(wall,media) {
           } catch {}
         }
       }
-      context.fillStyle=`rgb(246 249 246 / ${wall.shade/100})`;
+      context.fillStyle=`rgb(${darkMode.matches?'17 24 21':'246 249 246'} / ${wall.shade/100})`
       context.fillRect(0,0,canvas.width,1);
       const sample=context.getImageData(0,0,canvas.width,1).data;
       const average=(start,end)=>{
@@ -157,7 +159,10 @@ function tintStatusBar(wall,media) {
       gradient=`linear-gradient(90deg,${average(0,10)},${average(10,20)},${average(20,30)})`;
     }
   }
-  $('[name=theme-color]').content=tint;
+  for (const meta of document.querySelectorAll('[name=theme-color]')) {
+    meta.content=wall?tint:meta.media.includes('dark')?'#111815':'#f4f6f3'
+  }
+  if (!navigator.standalone) return
   const surface=wall?tint:'';
   document.documentElement.style.backgroundColor=surface;
   document.body.style.backgroundColor=surface;
