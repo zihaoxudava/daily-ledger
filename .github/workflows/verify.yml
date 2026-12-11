@@ -1,0 +1,38 @@
+name: 校验日常账本
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 检查版本、离线资源、语法和内联事件
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, statSync } from 'node:fs'
+          import { execFileSync } from 'node:child_process'
+          import assert from 'node:assert/strict'
+
+          const read=file=>readFileSync(file,'utf8')
+          const version=read('releases.js').match(/version\s*:\s*'(\d+\.\d+\.\d+)'/)?.[1]
+          assert.ok(version,'找不到版本号')
+          assert.equal(read('guide/index.html').match(/<footer>日常账本\s+([\d.]+)<\/footer>/)?.[1],version,'手册版本不一致')
+          const assets=read('sw.js').match(/const assets\s*=\s*\[([\s\S]*?)\]\.map/)?.[1]
+          assert.ok(assets,'找不到预缓存清单')
+          const paths=[...assets.matchAll(/\[\s*['"]([^'"]+)['"]\s*,/g)].map(match=>match[1])
+          assert.ok(paths.length && paths.length===assets.split('[').length-1,'无法解析全部资源路径')
+          for (const path of paths) {
+            const file=path.endsWith('/')?path+'index.html':path
+            assert.ok(statSync(file).isFile(),file)
+          }
+          const files=execFileSync('git',['ls-files','-z','*.js','*.html'],{encoding:'utf8'}).split('\0').filter(Boolean)
+          for (const file of files) {
+            if (file==='vendor/zip.min.js') continue
+            if (file.endsWith('.js')) execFileSync(process.execPath,['--check',file],{stdio:'inherit'})
+            assert.doesNotMatch(read(file),/<[a-z][^>]*\son[a-z]+\s*=(?!=)/i,`${file} 存在内联事件`)
+          }
+          console.log(`版本 ${version}，${paths.length} 项离线资源，语法和内联事件检查通过`)
+          NODE
