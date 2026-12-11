@@ -1949,6 +1949,20 @@ let lastController = workers?.controller;
 let registrationJob, updateJob, lastUpdateCheck=0, updateReady=false;
 let nativeRelease;
 let automaticReload=false, automaticTimer;
+let waitingWorker
+
+function watchUpdate(registration) {
+  const worker=registration.installing ?? registration.waiting
+  if (!worker || !registration.active) return
+  const ready=()=>{
+    if (worker.state!=='installed') return
+    worker.removeEventListener('statechange',ready)
+    waitingWorker=worker
+    queueAutomaticReload()
+  }
+  worker.addEventListener('statechange',ready)
+  ready()
+}
 
 function isPatchUpdate(version) {
   if (typeof version!=='string' || !/^\d+\.\d+\.\d+$/.test(version)) return false;
@@ -1959,13 +1973,22 @@ function isPatchUpdate(version) {
 
 function queueAutomaticReload() {
   clearTimeout(automaticTimer);
-  if (!automaticReload || document.visibilityState!=='visible') return;
+  if ((!automaticReload && !waitingWorker) || document.visibilityState!=='visible') return
   automaticTimer=setTimeout(()=>{
     if (document.visibilityState!=='visible') return;
-    if (!book || dialog.open || busy || refreshing || pickingFile || runningActions || ui.entrySelection ||
+    if (!book || dialog.open || busy || refreshing || pickingFile || runningActions || exportingBackup || ui.entrySelection ||
       document.activeElement?.matches('input,select,textarea,[contenteditable="true"]')) {
       queueAutomaticReload();
       return;
+    }
+    if (waitingWorker) {
+      const worker=waitingWorker
+      waitingWorker=undefined
+      if (worker.state==='installed') {
+        worker.postMessage('ledger-activate')
+        return
+      }
+      if (!automaticReload) return
     }
     try {
       const {month,filter,limit,reportRange,reportDay,monthOverviewYear}=ui;
@@ -2008,7 +2031,11 @@ async function checkUpdate(manual=false) {
   }
   if (!workers || updateReady) return updateReady;
   lastUpdateCheck=Date.now();
-  registrationJob ??= workers.register('./sw.js',{updateViaCache:'none'}).catch(error=>{
+  registrationJob ??= workers.register('./sw.js',{updateViaCache:'none'}).then(registration=>{
+    registration.addEventListener('updatefound',()=>watchUpdate(registration))
+    watchUpdate(registration)
+    return registration
+  }).catch(error=>{
     registrationJob=undefined;
     throw error;
   });
@@ -2041,7 +2068,7 @@ workers?.addEventListener('controllerchange',()=>{
   offlineStatus();
 });
 for (const action of ['pointerdown','keydown','scroll']) {
-  window.addEventListener(action,()=>{ if (automaticReload) queueAutomaticReload(); },{passive:true});
+  window.addEventListener(action,()=>{ if (automaticReload || waitingWorker) queueAutomaticReload(); },{passive:true})
 }
 window.addEventListener('online',()=>{
   lastUpdateCheck=0;
