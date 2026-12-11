@@ -515,7 +515,7 @@ function files(book,ui) {
   return header('数据与备份','换机前请先保存一份完整备份')+`
     <section class="panel">${panelHead('备份与恢复')}
     <p class="muted">完整备份包含主账本、${ui.root.ledgers?.length ?? 0} 个独立账本、附件和页面背景。</p>
-    <div class="actions section-gap">${button('导出完整 ZIP','backup','primary')}${button('只备份账目','backup-ledger','neutral')}
+    <div class="actions section-gap">${button('导出完整 ZIP','backup','primary')}${button('加密备份','backup-encrypted','secondary')}${button('只备份账目','backup-ledger','neutral')}
     ${button('恢复备份','pick-backup','neutral')}${button('撤销上次恢复','undo-restore','neutral')}</div></section>
     <section class="panel section-gap">${panelHead('微信与支付宝对账')}
     <p class="muted">导入原始 CSV 或 XLSX，在保存前核对缺项和疑似重复。</p>

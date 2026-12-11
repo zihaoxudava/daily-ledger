@@ -66,12 +66,19 @@ export async function writeBackupZip(book,read,progress,output) {
   return blob?.getData();
 }
 
-export async function readBackupFile(file) {
-  const head=new Uint8Array(await file.slice(0,2).arrayBuffer());
+export async function readBackupFile(file,askPassword) {
+  const head=new Uint8Array(await file.slice(0,4).arrayBuffer())
+  if (new TextDecoder().decode(head)==='DLBK') {
+    if (!askPassword) throw new Error('备份文件格式无效。')
+    const password=await askPassword()
+    if (password===null) return null
+    const {decryptBackup}=await import('./crypto-backup.js')
+    return readBackupFile(await decryptBackup(file,password))
+  }
   if (head[0]!==0x50 || head[1]!==0x4b) {
     let parsed;
     try { parsed=JSON.parse(await file.text()); }
-    catch { throw new Error('请选择日常账本导出的 ZIP 或 JSON 备份。'); }
+    catch { throw new Error('请选择日常账本导出的 DLBAK、ZIP 或 JSON 备份。') }
     const {attachmentFiles,...data}=parsed ?? {};
     const book=validate(data);
     return {book,files:restoreAttachmentFiles(book,attachmentFiles)};

@@ -1180,7 +1180,45 @@ function reportBackupProgress(done,total) {
   $('#backup-progress-label').textContent=`正在打包 · ${percent}%`;
 }
 
-async function exportCompleteBackup() {
+function backupStamp() {
+  const now=new Date()
+  return today()+'-'+[now.getHours(),now.getMinutes()].map(n=>String(n).padStart(2,'0')).join('')
+}
+
+function backupPassword(confirm=false) {
+  const prompt=document.createElement('dialog')
+  const title=confirm?'设置备份密码':'输入备份密码'
+  prompt.setAttribute('aria-label',title)
+  prompt.innerHTML=`<form method="dialog">
+    <header class="modal-head"><h2>${title}</h2></header>
+    <div class="modal-body">
+      <p>密码至少 8 位，建议混用字母、数字和符号。请妥善保存，遗忘后无法找回。</p>
+      ${label('密码','<input type="password" name="password" autocomplete="off" required autofocus>')}
+      ${confirm?label('再次输入密码','<input type="password" name="repeat" autocomplete="off" required>'):''}
+    </div>
+    <footer class="modal-foot"><button type="button" class="button neutral">取消</button>${submit(confirm?'加密并保存':'解密')}</footer>
+  </form>`
+  document.body.append(prompt)
+  const form=prompt.querySelector('form')
+  const {password,repeat}=form.elements
+  prompt.querySelector('.neutral').addEventListener('click',()=>prompt.close())
+  form.addEventListener('input',()=>{
+    password.setCustomValidity(password.value.length<8?'密码至少 8 位，建议混用字母、数字和符号。':'')
+    if (repeat) repeat.setCustomValidity(repeat.value===password.value?'':'两次输入的密码不一致。')
+  })
+  return new Promise(resolve=>{
+    let result=null
+    form.addEventListener('submit',()=>{ result=password.value })
+    prompt.addEventListener('close',()=>{
+      form.reset()
+      prompt.remove()
+      resolve(result)
+    },{once:true})
+    prompt.showModal()
+  })
+}
+
+async function exportCompleteBackup(encrypted=false) {
   if (exportingBackup) return;
   requestPersistence();
   exportingBackup=true;
@@ -1192,14 +1230,22 @@ async function exportCompleteBackup() {
   progress.removeAttribute('value');
   confirm.hidden=true;
   $('#backup-progress-label').textContent='正在读取账本与附件';
-  const name=`日常账本-完整备份-${today()}.zip`;
+  const name=encrypted?`日常账本-${backupStamp()}.dlbak`:`日常账本-完整备份-${backupStamp()}.zip`
   try {
-    await withBackupReader(async(current,read)=>{
+    const archive=await withBackupReader(async(current,read)=>{
       const pack=output=>writeBackupZip(current,read,reportBackupProgress,output);
+      if (encrypted) return pack()
       if (android) await saveNativeArchive(name,pack);
       else await download(name,await pack());
     });
-    if (!android) {
+    if (encrypted) {
+      const password=await backupPassword(true)
+      if (password===null) return
+      $('#backup-progress-label').textContent='正在加密备份'
+      const {encryptBackup}=await import('./crypto-backup.js')
+      await download(name,await encryptBackup(archive,password))
+    }
+    if (!android || encrypted) {
       progress.hidden=true;
       $('#backup-progress-label').textContent='确认完整备份已保存';
       confirm.hidden=false;
@@ -1559,7 +1605,7 @@ function chooseFile(mode) {
   pickingFile=true;
   fileMode=mode;
   fileInput.accept=mode==='csv'?'.csv,text/csv':mode==='statement'?'.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
-    '.zip,.json,application/zip,application/json';
+    '.dlbak,.zip,.json,application/zip,application/json,application/octet-stream'
   fileInput.value='';
   fileInput.click();
 }
@@ -1581,7 +1627,9 @@ async function inspectFile() {
       if (dialog.open) { tell('请先完成当前编辑，再选择导入文件。'); return; }
       showStatementPreview(statement,file.name);
     } else {
-      const {book:data,files,close}=await readBackupFile(file);
+      const restored=await readBackupFile(file,()=>backupPassword())
+      if (!restored) return
+      const {book:data,files,close}=restored
       if (dialog.open) {
         await close?.();
         tell('请先完成当前编辑，再选择备份。');
@@ -1775,8 +1823,9 @@ const actions = {
   'more-statement':showMoreStatementReview,
   'pick-backup':()=>chooseFile('backup'),
   'csv-template':()=>download('日常账本-导入模板.csv',csvTemplate(),'text/csv;charset=utf-8'),
-  backup:exportCompleteBackup,
-  'backup-ledger':async()=>download(`日常账本-账目备份-${today()}.json`,ledgerOnly(await readRoot())),
+  backup:()=>exportCompleteBackup(),
+  'backup-encrypted':()=>exportCompleteBackup(true),
+  'backup-ledger':async()=>download(`日常账本-账目备份-${backupStamp()}.json`,ledgerOnly(await readRoot())),
   'confirm-backup':()=>{ markBackup(); $('#backup-progress').hidden=true; tell('已确认备份保存',true); },
   'undo-restore':async()=>{
     const previous=await readRestoreUndo();
