@@ -331,7 +331,7 @@ function render() {
     highlightedNav=active;
   }
   if (storageError) {
-    content.innerHTML = `<section class="panel system-message"><h1>无法打开本机账本</h1><p>${esc(storageError)}</p><p>请退出无痕模式，并从添加到主屏幕的图标重新打开。</p><p><button class="button primary" data-action="reload" type="button">重试</button></p></section>`;
+    content.innerHTML = `<section class="panel system-message"><h1>无法打开本机账本</h1><p>${esc(storageError)}</p><p>请退出无痕模式，并从添加到主屏幕的图标重新打开。</p><p><button class="button primary" data-action="reload" type="button">重试</button> <button class="button secondary" data-action="backup" type="button">先尝试导出备份</button></p></section>`
   } else if (book) {
     content.innerHTML = pages[page](book,ui);
     const name=ui.root.ledgers?.find(item=>item.id===ui.ledgerId)?.name;
@@ -365,6 +365,8 @@ async function flushRefresh() {
       pendingRefresh=Math.max(pendingRefresh,request);
       return;
     }
+    useRoot(data)
+    storageError=undefined
     const date=today();
     const scopes=root=>[root,...(root.ledgers ?? []).map(item=>item.data)];
     if (request===2 && scopes(data).some(ledger=>hasDueRecurring(ledger,date))) {
@@ -377,12 +379,10 @@ async function flushRefresh() {
         }
       }));
       if (added>0) tell(`已自动记入 ${added} 笔到期账单`);
-    } else {
-      useRoot(data);
     }
-    storageError=undefined;
   } catch (error) {
-    storageError=showError(error);
+    if (book) tell(`保存未完成：${showError(error)}`)
+    else storageError=showError(error)
   } finally {
     refreshing=false;
     if (!dialog.open && !busy) render();
@@ -1791,7 +1791,7 @@ document.addEventListener('click',async event=>{
   const button=event.target.closest('[data-action]');
   if (!button || button.disabled || busy) return;
   const {action,id}=button.dataset;
-  if (!book && !['reload','offline-info','close'].includes(action)) return;
+  if (!book && !['reload','offline-info','close','backup','confirm-backup'].includes(action)) return
   if (!Object.hasOwn(actions,action)) return;
   runningActions++;
   try { await actions[action](id,button,event); }
