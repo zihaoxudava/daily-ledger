@@ -2012,7 +2012,10 @@ async function checkUpdate(manual=false) {
   if (android) {
     lastUpdateCheck=Date.now();
     updateJob=fetch('/native-update.json',{cache:'no-store'}).then(async response=>{
-      if (!response.ok) return false;
+      if (!response.ok) {
+        console.warn('[update] native-update.json 不可用',response.status)
+        return false
+      }
       const release=await response.json();
       if (!Number.isSafeInteger(release.versionCode) || release.versionCode<=android.versionCode() ||
           typeof release.version!=='string' || !/^\d+\.\d+\.\d+$/.test(release.version) ||
