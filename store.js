@@ -1,6 +1,6 @@
 import { defaultGroups, defaultCategories, defaultAccounts, debtDirections, accountTypes, frequencies, tobaccoCategory } from './catalog.js';
 import { occurrence } from './schedule.js';
-import { attachmentIndex, requireAttachment } from './attachments.js';
+import { attachmentIndex, requireAttachment, thumbnails } from './attachments.js'
 import { android, readNativeBook, writeNativeBook, readNativeAttachment, readNativeUndo, undoNativeRestore } from './native.js';
 
 export const MAX_AMOUNT = 9_999_999_999;
@@ -373,6 +373,7 @@ export async function restoreBook(next,files,expected) {
       const current=await readBook();
       checkRestoreBase(current,expected);
       await writeNativeBook(next,attachmentIndex(next),files,{book:current,id:uid()});
+      updateThumbnails(next,files,true).catch(()=>{})
       return next;
     });
     nativeWrite=write.catch(()=>{});
@@ -387,6 +388,7 @@ export async function undoRestore(id,expected) {
       const current=await readBook();
       checkRestoreBase(current,expected);
       undoNativeRestore(id,uid(),current);
+      thumbnailStore('readwrite',store=>store.clear()).catch(()=>{})
       return readBook();
     });
     nativeWrite=write.catch(()=>{});
@@ -401,6 +403,7 @@ export async function writeBook(change,files=new Map()) {
       const current=await readBook();
       const next=validate(change(current) ?? current);
       await writeNativeBook(next,attachmentIndex(next),files);
+      updateThumbnails(next,files,false).catch(()=>{})
       return next;
     });
     nativeWrite=write.catch(()=>{});
@@ -421,7 +424,65 @@ function writeFiles(database,write) {
   });
 }
 
+export async function storageEstimate() {
+  try {
+    const info=await navigator.storage?.estimate?.()
+    if (Number.isFinite(info?.usage) && Number.isFinite(info.quota) && info.quota>0) return info
+  } catch {
+    // 浏览器可能禁用容量查询。
+  }
+}
+
+function thumbnailStore(mode,run) {
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open(DB+'-previews',1)
+    request.onupgradeneeded=()=>request.result.createObjectStore('thumbs')
+    request.onerror=()=>reject(request.error)
+    request.onsuccess=()=>{
+      const db=request.result
+      const tx=db.transaction('thumbs',mode)
+      const result=run(tx.objectStore('thumbs'))
+      tx.oncomplete=()=>resolve(result?.result)
+      tx.onabort=()=>reject(tx.error)
+      db.close()
+    }
+  })
+}
+
+export function readThumbnail(id) {
+  return thumbnailStore('readonly',store=>store.get(id))
+}
+
+function updateThumbnails(book,files,restore) {
+  const index=attachmentIndex(book)
+  return thumbnailStore('readwrite',store=>{
+    if (restore) store.clear()
+    else {
+      const keys=store.getAllKeys()
+      keys.onsuccess=()=>{
+        for (const id of keys.result) if (!index.has(id)) store.delete(id)
+      }
+    }
+    if (files instanceof Map) for (const [id,file] of files) {
+      const thumb=thumbnails.get(file)
+      if (thumb && index.has(id)) store.put(thumb,id)
+    }
+  })
+}
+
 async function writeWebBook(change,files,mode={}) {
+  const info=await storageEstimate()
+  if (info && info.usage>info.quota*0.85 && !mode.id) {
+    const warning=new Error('本机存储空间已接近上限，请先删除旧附件再保存。')
+    if (files.size!==0 || mode.restore) throw warning
+    const edit=change
+    change=current=>{
+      const count=attachmentIndex(current).size
+      const next=edit(current) ?? current
+      if (attachmentIndex(next).size>=count) throw warning
+      return next
+    }
+  }
   const database=await connect();
   const staged=new Map();
   const stagingToken=`asset:${Date.now()}:${uid()}:`;
@@ -435,7 +496,9 @@ async function writeWebBook(change,files,mode={}) {
       }
       await writeFiles(database,store=>store.put(buffer,item.key));
     }
-    return await finishWebWrite(database,change,staged,mode);
+    const result=await finishWebWrite(database,change,staged,mode)
+    updateThumbnails(result,files,mode.restore).catch(()=>{})
+    return result
   } catch (error) {
     if (staged.size) await writeFiles(database,store=>{
       for (const item of staged.values()) store.delete(item.key);

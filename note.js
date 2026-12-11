@@ -1,5 +1,5 @@
-import { attachmentFromFile, maxAttachments, previewableImage } from './attachments.js';
-import { readAttachment, uid } from './store.js';
+import { attachmentFromFile, maxAttachments, previewableImage, preparePhoto, thumbnails } from './attachments.js'
+import { readAttachment, uid, readThumbnail } from './store.js'
 import { download } from './files.js';
 import { esc, icon } from './views.js';
 
@@ -28,6 +28,7 @@ export const noteDraft = scope => drafts.get(scope.querySelector('.note-field'))
 
 export function readNote(scope,text,files) {
   const draft=noteDraft(scope);
+  if (draft.pending) throw new Error('正在处理照片，请稍后保存。')
   if (!draft.items.length) return {note:text};
   for (const [id,file] of draft.files) files.set(id,file);
   return {note:text,attachments:[...draft.items]};
@@ -41,6 +42,17 @@ export function mountNote(scope,attachments=[],draft) {
   const state=draft ?? {items:[...attachments],files:new Map()};
   drafts.set(root,state);
 
+  async function showThumb(button,item) {
+    const blob=thumbnails.get(state.files.get(item.id)) ?? await readThumbnail(item.id)
+    if (!blob || !button.isConnected) return
+    const image=new Image(36,36)
+    image.alt=''
+    image.style.objectFit='cover'
+    const url=URL.createObjectURL(blob)
+    image.onload=image.onerror=()=>URL.revokeObjectURL(url)
+    image.src=url
+    button.firstElementChild.replaceWith(image)
+  }
   function render() {
     list.hidden=!state.items.length;
     list.innerHTML=state.items.map(item=>`<li>
@@ -49,25 +61,36 @@ export function mountNote(scope,attachments=[],draft) {
       </button>
       ${editable?`<button type="button" class="icon-button" data-note="remove" data-id="${esc(item.id)}" aria-label="移除 ${esc(item.name)}">${icon('close')}</button>`:''}
     </li>`).join('');
+    list.querySelectorAll('.attachment-open').forEach((button,i)=>{
+      if (previewableImage(state.items[i].type)) showThumb(button,state.items[i]).catch(()=>{})
+    })
   }
+  state.render=render
   function fail(message) {
     error.textContent=message;
     error.hidden=false;
   }
-  root.addEventListener('change',event=>{
+  root.addEventListener('change',async event=>{
     const picker=event.target;
     if (!picker.dataset.picker) return;
+    if (state.pending) return fail('请等上一批照片处理完再添加。')
+    state.pending=true
     error.hidden=true;
     try {
       const files=[...picker.files];
       if (state.items.length+files.length>maxAttachments) throw new Error('每笔最多添加 6 个附件。');
-      const added=files.map(file=>[attachmentFromFile(file,uid()),file]);
+      const added=[]
+      for (const source of files) {
+        const file=await preparePhoto(source)
+        added.push([attachmentFromFile(file,uid()),file])
+      }
       for (const [item,file] of added) {
         state.items.push(item);
         state.files.set(item.id,file);
       }
-      render();
+      state.render()
     } catch (cause) { fail(cause.message); }
+    state.pending=false
     picker.value='';
   });
   root.addEventListener('click',async event=>{

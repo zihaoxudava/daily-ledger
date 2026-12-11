@@ -3,7 +3,49 @@ export const previewableImage = type => /^(image\/(jpeg|png|gif|webp|avif|heic|h
 const validType = type => typeof type === 'string' && (type === '' || /^[\w.+-]{1,64}\/[\w.+-]{1,64}$/.test(type));
 const validName = name => typeof name === 'string' && name.trim() && name.length <= 180 && !/[\/\\\x00-\x1f]/.test(name);
 
-export function attachmentFromFile(file,id) {
+export const maxAttachmentBytes=20*1024*1024
+export const thumbnails=new WeakMap()
+
+export function checkFileSize(file,wallType) {
+  const limit=wallType?(wallType.startsWith('video/')?30:8)*1024*1024:maxAttachmentBytes
+  if (file.size>limit) throw new Error(`「${file.name}」超过 ${limit/1024/1024} MB，请选择较小的文件。`)
+}
+
+export async function preparePhoto(file) {
+  checkFileSize(file)
+  if (!/^image\/(jpeg|png|webp|avif|bmp)$/.test(file.type) || /\.(heic|heif)$/i.test(file.name)) return file
+  const image=new Image()
+  const url=URL.createObjectURL(file)
+  const canvas=document.createElement('canvas')
+  function resize(edge) {
+    const scale=Math.min(1,edge/Math.max(image.naturalWidth,image.naturalHeight))
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale))
+    canvas.height=Math.max(1,Math.round(image.naturalHeight*scale))
+    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height)
+    return new Promise(resolve=>canvas.toBlob(resolve,'image/webp',0.82))
+  }
+  try {
+    image.src=url
+    await image.decode()
+    if (file.size>400*1024) {
+      const result=await resize(2000)
+      if (result?.type==='image/webp' && result.size<file.size*0.9) {
+        file=new File([result],file.name.replace(/\.[^.]+$/,'')+'.webp',{type:result.type})
+      }
+    }
+    const thumb=await resize(320)
+    if (thumb) thumbnails.set(file,thumb)
+  } catch {
+    // 当前设备无法解码的照片保留原件。
+  } finally {
+    URL.revokeObjectURL(url)
+    canvas.width=canvas.height=0
+  }
+  return file
+}
+
+export function attachmentFromFile(file,id,wallType) {
+  checkFileSize(file,wallType)
   if (!Number.isSafeInteger(file.size) || file.size<1) throw new Error('请选择非空文件。');
   const name=file.name.replace(/[\/\\\x00-\x1f]/g,'_').slice(0,180).trim() || '附件';
   return {id,name,size:file.size,type:validType(file.type) ? file.type : ''};

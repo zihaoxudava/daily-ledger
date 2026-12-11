@@ -522,7 +522,7 @@ function files(book,ui) {
     <div class="actions section-gap">${button('导入平台账单','pick-statement','secondary')}</div></section>
     <section class="panel section-gap">${panelHead('当前账本流水 · CSV')}
     <div class="actions">${button('导出全部流水','export','secondary')}${button('下载导入模板','csv-template','neutral')}${button('导入 CSV','pick-csv','neutral')}</div></section>
-    <section class="panel section-gap"><h2>存储位置</h2><p class="muted section-gap">账目保存在当前设备。换机、清理网站数据或移除应用前，请先导出完整备份到「文件」。</p></section>`;
+    <section class="panel section-gap"><h2>存储位置</h2><p class="muted" id="storage-usage">当前设备暂未提供容量估算。</p><p class="muted section-gap">账目保存在当前设备。换机、清理网站数据或移除应用前，请先导出完整备份到「文件」。</p></section>`;
 }
 
 function ledgers(book,ui) {

@@ -2,11 +2,11 @@ import { types, accountTypes, frequencies, debtDirections } from './catalog.js';
 import { today, shiftMonth, uid, money, parseMoney, readBook as readRoot, withBackupReader, restoreBook, readRestoreUndo, undoRestore, writeBook as writeRoot, applyRecurring, hasDueRecurring, validate,
   validDate, validMonth, validTime, newestFirst, dateAndTime, groupOf, accountOf, categoryOf, debtOf, debtRepaid, debtRemaining, savingOf,
   initial, ledgerFor, ledgerStyles, ledgerIcons, wallpaperImages, wallpaperVideos, wallpaperFor,
-  defaultWallpaperTransparency, defaultDailyCheckInTimes, validDailyCheckInTimes, readAttachment, MAX_AMOUNT } from './store.js';
+  defaultWallpaperTransparency, defaultDailyCheckInTimes, validDailyCheckInTimes, readAttachment, MAX_AMOUNT, storageEstimate } from './store.js'
 import { firstAfter } from './schedule.js';
 import { exportCSV, importCSV, csvTemplate, download } from './files.js';
 import { releases } from './releases.js';
-import { attachmentFromFile } from './attachments.js';
+import { attachmentFromFile, checkFileSize } from './attachments.js'
 import { ledgerOnly, compareRestore, writeBackupZip, readBackupFile } from './archive.js';
 import { readStatement, reviewStatement, applyStatement } from './statements.js';
 import { noteFields, noteDraft, mountNote, readNote } from './note.js';
@@ -334,6 +334,14 @@ function render() {
     content.innerHTML = `<section class="panel system-message"><h1>无法打开本机账本</h1><p>${esc(storageError)}</p><p>请退出无痕模式，并从添加到主屏幕的图标重新打开。</p><p><button class="button primary" data-action="reload" type="button">重试</button> <button class="button secondary" data-action="backup" type="button">先尝试导出备份</button></p></section>`
   } else if (book) {
     content.innerHTML = pages[page](book,ui);
+    if (page==='files') {
+      const line=$('#storage-usage')
+      storageEstimate().then(info=>{
+        if (!info || !line.isConnected) return
+        const mb=value=>(value/1024/1024).toFixed(1)
+        line.textContent=`已用 ${mb(info.usage)} MB / 可用约 ${mb(Math.max(0,info.quota-info.usage))} MB（已用 ${Math.round(info.usage/info.quota*100)}%）`
+      })
+    }
     const name=ui.root.ledgers?.find(item=>item.id===ui.ledgerId)?.name;
     $('#active-ledger').textContent=name ?? '';
     $('#active-ledger').hidden=!name;
@@ -500,6 +508,14 @@ function refreshWallpaperPreview() {
   const request=previewRequest;
   const type=selected?wallpaperMediaType(selected):source.type;
   if (!wallpaperFormats.includes(type)) return;
+  if (selected) {
+    try { checkFileSize(selected,type) }
+    catch (error) {
+      field('media').value=''
+      errorInModal(error.message)
+      return refreshWallpaperPreview()
+    }
+  }
   (selected?Promise.resolve(selected):readAttachment(source)).then(file=>{
     if (request!==previewRequest || !preview.isConnected) return;
     const video=wallpaperVideos.includes(type);
@@ -1510,7 +1526,7 @@ async function submitModal(event) {
       if (action!=='reset' && action!=='system' && file?.name) {
         const type=wallpaperMediaType(file);
         must(wallpaperFormats.includes(type),'请选择支持的图片、动图或视频文件。');
-        media={...attachmentFromFile(file,`wall_${uid()}`),type};
+        media={...attachmentFromFile(file,`wall_${uid()}`,type),type}
         files.set(media.id,file);
       }
       await commit(current=>{
