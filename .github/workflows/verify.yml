@@ -20,6 +20,12 @@ jobs:
           const version=read('releases.js').match(/version\s*:\s*'(\d+\.\d+\.\d+)'/)?.[1]
           assert.ok(version,'找不到版本号')
           assert.equal(read('guide/index.html').match(/<footer>日常账本\s+([\d.]+)<\/footer>/)?.[1],version,'手册版本不一致')
+          const android=JSON.parse(read('downloads/android.json'))
+          const mirror=JSON.parse(read('native-update.json'))
+          assert.equal(android.version,version,'安卓更新清单与网页版本不一致')
+          assert.ok(Number.isSafeInteger(android.versionCode) && android.versionCode>0,'安卓版本编号无效')
+          assert.ok(Array.isArray(android.changes) && android.changes.length && android.changes.every(text=>typeof text==='string' && text.trim()),'安卓更新说明无效')
+          assert.deepEqual(mirror,android,'根目录更新清单与安卓实际读取的清单不同')
           const assets=read('sw.js').match(/const assets\s*=\s*\[([\s\S]*?)\]\.map/)?.[1]
           assert.ok(assets,'找不到预缓存清单')
           const paths=[...assets.matchAll(/\[\s*['"]([^'"]+)['"]\s*,/g)].map(match=>match[1])
