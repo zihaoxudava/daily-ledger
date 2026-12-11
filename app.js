@@ -2031,7 +2031,7 @@ async function checkUpdate(manual=false) {
   }
   if (!workers || updateReady) return updateReady;
   lastUpdateCheck=Date.now();
-  registrationJob ??= workers.register('./sw.js',{updateViaCache:'none'}).then(registration=>{
+  registrationJob ??= workers.register('./sw.js?v='+encodeURIComponent(appVersion),{updateViaCache:'none'}).then(registration=>{
     registration.addEventListener('updatefound',()=>watchUpdate(registration))
     watchUpdate(registration)
     return registration
@@ -2040,7 +2040,15 @@ async function checkUpdate(manual=false) {
     throw error;
   });
   updateJob=registrationJob.then(async registration=>{
-    if (registration.active && !registration.installing && !registration.waiting) await registration.update();
+    if (registration.active && !registration.installing && !registration.waiting) {
+      // 已安装页面从旧缓存读取 releases.js，单独校验同源版本，避免漏掉仅改版本的更新。
+      const response=await fetch('./releases.js?check',{cache:'no-cache',redirect:'error'})
+      if (!response.ok) return false
+      const version=(await response.text()).match(/^\s*version:\s*'(\d+\.\d+\.\d+)'/m)?.[1]
+      if (version && version!==appVersion) {
+        await workers.register('./sw.js?v='+encodeURIComponent(version),{updateViaCache:'none'})
+      }
+    }
     return true;
   }).catch(()=>false).finally(()=>{updateJob=undefined;});
   return updateJob;

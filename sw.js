@@ -1,7 +1,8 @@
 'use strict';
 
 const prefix = 'daily-ledger-shell-';
-const cacheName = prefix + '1.7.4';
+const version=new URL(self.location.href).searchParams.get('v') || '0'
+const cacheName=prefix+version
 const base = new URL(self.registration.scope);
 const assets = [
   ['./','text/html'], ['./style.css','text/css'], ['./app.js','javascript'],
