@@ -46,7 +46,7 @@ export const wallpaperPageNames = Object.fromEntries(wallpaperPages.map(id=>[id,
 const isSelected = (a,b) => a === b ? ' selected' : '';
 const selected = (a,b) => `aria-pressed="${a===b}"`;
 const button = (text, action, type='secondary', id='') =>
-  `<button type="button" class="button ${type}" data-action="${action}"${id ? ` data-id="${esc(id)}"` : ''}>${text}</button>`;
+  `<button type="button" class="button ${type}" data-action="${action}" data-focus-key="${action}-${esc(id)}"${id ? ` data-id="${esc(id)}"` : ''}>${text}</button>`;
 export const option = (id,label,chosen) => `<option value="${esc(id)}"${isSelected(id,chosen)}>${esc(label)}</option>`;
 export const label = (text, content, cls='') => `<label class="field ${cls}"><span>${text}</span>${content}</label>`;
 export const dateInput = (name, date, required = true, id='') =>
@@ -84,7 +84,7 @@ export function nav(page, mobile) {
 }
 
 function periodArrows(unit, previous, middle, next, action='period') {
-  return `<div class="period"><button type="button" data-action="${action}" data-id="-1" aria-label="上一${unit}"${previous?'':' disabled'}>${icon('left')}</button>${middle}<button type="button" data-action="${action}" data-id="1" aria-label="下一${unit}"${next?'':' disabled'}>${icon('right')}</button></div>`;
+  return `<div class="period"><button type="button" data-action="${action}" data-focus-key="${action}--1" data-id="-1" aria-label="上一${unit}"${previous?'':' disabled'}>${icon('left')}</button>${middle}<button type="button" data-action="${action}" data-focus-key="${action}-1" data-id="1" aria-label="下一${unit}"${next?'':' disabled'}>${icon('right')}</button></div>`;
 }
 
 function period(month, yearMode=false) {
@@ -200,7 +200,7 @@ function monthOverview(book,ui) {
     const selected=ui.month===month;
     const header=`<span class="month-tile-head"><strong>${index+1}月</strong>${month===current?'<span class="chip">本月</span>':''}</span>`;
     const figures=`<span class="month-net"><small>结余</small><b class="number">${money(net)}</b></span><span class="month-amounts"><span>收入 <b class="number">${money(income)}</b></span><span>净支出 <b class="number">${money(expense)}</b></span></span>`;
-    return `<button type="button" class="panel month-tile" data-action="select-month" data-id="${month}"${selected?' aria-current="date"':''}>${header}${entries.length?figures:'<span class="muted">暂无账目</span>'}</button>`;
+    return `<button type="button" class="panel month-tile" data-action="select-month" data-id="${month}" aria-pressed="${selected}">${header}${entries.length?figures:'<span class="muted">暂无账目</span>'}</button>`;
   }).join('');
   const yearControl=periodArrows('年',year>2000,`<time datetime="${year}">${year}年</time>`,year<2099,'month-year');
   return header('月份总览','查看全年收支，选择月份进入',yearControl) +
@@ -279,10 +279,10 @@ export function recordsList(book,ui) {
     button('多选','select-entries')+button('导出当前结果','export-filter','neutral') : '';
   const toolbar=selection?`<div class="record-selection">
       <span id="selection-summary" role="status">已选 ${selection.size} 笔</span>
-      <button type="button" class="button neutral" data-action="select-visible"${visible.length?'':' disabled'}>${visible.length && visible.every(entry=>selection.has(entry.id))?'取消全选':'全选已显示'}</button>
-      <button type="button" class="button primary" data-action="bulk-datetime"${selection.size?'':' disabled'}>批量改时间</button>
+      <button type="button" class="button neutral" data-action="select-visible" data-focus-key="select-visible"${visible.length?'':' disabled'}>${visible.length && visible.every(entry=>selection.has(entry.id))?'取消全选':'全选已显示'}</button>
+      <button type="button" class="button primary" data-action="bulk-datetime" data-focus-key="bulk-datetime"${selection.size?'':' disabled'}>批量改时间</button>
     </div>`:'';
-  return `<div class="panel-head"><h2>账目 <span class="muted">· ${list.length} 笔</span></h2><div class="actions">${actions}</div></div>` + toolbar + (list.length
+  return `<div class="panel-head" data-count="${list.length}" data-shown="${visible.length}"><h2>账目 <span class="muted">· ${list.length} 笔</span></h2><div class="actions">${actions}</div></div>` + toolbar + (list.length
     ? datedRows(book,visible,selection)
     : empty('records','没有匹配的账目','可以换个筛选条件，或者记一笔。')) +
     (list.length>visible.length ? `<div class="section-gap">${button('显示更多','load-more','secondary')}</div>` : '');
@@ -290,7 +290,7 @@ export function recordsList(book,ui) {
 function records(book,ui) {
   const {query,type,account,group,all,attachments} = ui.filter;
   return header('明细','搜索、筛选和编辑账目',period(ui.month)) +
-    `<div class="inline-actions"><div class="segments"><button data-action="filter-scope" data-id="month" ${selected(all,false)}>所选月份</button><button data-action="filter-scope" data-id="all" ${selected(all,true)}>全部记录</button></div>${button('＋ 记一笔','new','primary')}${button('批量记账','batch','secondary')}${button('账户转账','new','secondary','transfer')}</div>
+    `<div class="inline-actions"><div class="segments" role="group" aria-label="明细时间范围"><button data-action="filter-scope" data-id="month" ${selected(all,false)}>所选月份</button><button data-action="filter-scope" data-id="all" ${selected(all,true)}>全部记录</button></div>${button('＋ 记一笔','new','primary')}${button('批量记账','batch','secondary')}${button('账户转账','new','secondary','transfer')}</div>
       <div class="filter">
         <input id="filter-query" data-filter="query" aria-label="搜索备注、金额、分类或附件名" placeholder="搜账目或附件名" value="${esc(query)}" type="search">
         <select data-filter="type" aria-label="收支类型">${option('','全部类型',type)+optionMap(types,type)}</select>
@@ -345,7 +345,7 @@ function reports(book,ui) {
   const {income,expense,net} = totals(entries);
   const metric=(text,type,amount)=>`<button type="button" class="panel metric report-metric" ${reportAction(type,periodKey)}><span>${text}${icon('right')}</span>${value(amount)}</button>`;
   const ranges=[['day','按日'],['month','按月'],['year','按年'],['all','全部时间']].map(([id,title])=>
-    `<button type="button" data-action="report-range" data-id="${id}" ${selected(ui.reportRange,id)}>${title}</button>`).join('');
+    `<button type="button" data-action="report-range" data-focus-key="range-${id}" data-id="${id}" ${selected(ui.reportRange,id)}>${title}</button>`).join('');
   const prefix=all?'累计':daily?'当日':'';
   const dateControl=daily ? `<div class="inline-actions report-date">
     ${periodArrows('天',reportDay!=='2000-01-01',`<input type="date" id="report-day" aria-label="统计日期" value="${reportDay}" min="2000-01-01" max="2099-12-31" required>`,reportDay!=='2099-12-31','report-day-shift')}
@@ -440,11 +440,12 @@ function savingDetail(book,ui) {
   const deposits=latest(book.savingDeposits.filter(item=>item.plan===plan.id).reverse());
   const result=savingTotals(plan,deposits,date);
   const {days,more}=savingCalendar(plan,deposits,date,ui.savingDays);
-  const calendar=days.map(day=>`<div class="saving-day">
-    <time datetime="${day.date}">${day.date}</time><span class="number">${money(day.due)}</span><span class="number">${money(day.deposited)}</span>
-    <span class="number">${money(day.pending)}</span></div>`).join('');
+  const shortDate=date=>`<time datetime="${esc(date)}">${Number(date.slice(5,7))}月${Number(date.slice(-2))}日</time>`
+  const calendar=days.map(day=>`<div class="saving-day" role="row">
+    <span role="cell">${shortDate(day.date)}</span><span role="cell" class="number">${money(day.due)}</span><span role="cell" class="number">${money(day.deposited)}</span>
+    <span role="cell" class="number">${money(day.pending)}</span></div>`).join('');
   const history=deposits.slice(0,ui.depositLimit).map(item=>`<div class="manage-row saving-deposit-row">
-    <div><strong>${item.date}</strong>${item.note?`<p>${esc(item.note)}</p>`:''}</div>
+    <div><strong>${shortDate(item.date)}</strong>${item.note?`<p>${esc(item.note)}</p>`:''}</div>
     <div class="actions">${value(item.amount)}${button('编辑','edit-saving-deposit','neutral',item.id)}</div></div>`).join('');
   return header(esc(plan.name),'存款明细',back)+`
     <section class="balance-card saving-total"><div class="balance-title">存款总量（累计实存）</div><div class="balance-value number">${money(result.actual)}</div></section>
@@ -452,7 +453,7 @@ function savingDetail(book,ui) {
     <section class="panel section-gap">${panelHead('计划设置',button('编辑计划','saving','neutral',plan.id))}
       <p class="muted">每日存 ${money(plan.daily)} · ${plan.start} 起${plan.end?` · ${plan.end} 结束`:''}</p></section>
     <section class="panel section-gap">${panelHead('每日存款')}
-      ${days.length?`<div class="saving-calendar"><div class="saving-day saving-day-head"><span>日期</span><span>当日应存</span><span>当日实存</span><span>累计待存</span></div>${calendar}</div>`:
+      ${days.length?`<div class="saving-calendar" role="table" aria-label="每日存款"><div class="saving-day saving-day-head" role="row"><span role="columnheader">日期</span><span role="columnheader">当日应存</span><span role="columnheader">当日实存</span><span role="columnheader">累计待存</span></div>${calendar}</div>`:
         empty('plan','计划还未开始')}
       ${more?`<div class="section-gap">${button('显示更早','more-saving-days')}</div>`:''}</section>
     <section class="panel section-gap">${panelHead('实存记录',button('记存入','saving-deposit','primary',plan.id))}
@@ -504,7 +505,7 @@ function categories(book,ui) {
   const kind=ui.categoryKind;
   const groups=book.groups.filter(group=>group.type===kind).map(group=>{
     const children=book.categories.filter(cat=>cat.group===group.id);
-    return `<details class="group" data-group="${group.id}"${ui.openGroups.has(group.id)?' open':''}><summary>${esc(group.icon)} ${esc(group.name)} <span class="muted">· ${children.filter(c=>!c.archived).length}</span></summary><section>
+    return `<details class="group" data-group="${group.id}"${ui.openGroups.has(group.id)?' open':''}><summary><h2>${esc(group.icon)} ${esc(group.name)}</h2> <span class="muted">· ${children.filter(c=>!c.archived).length}</span></summary><section>
       <div class="actions">${button('新增二级分类','category-add','secondary',group.id)}${button('编辑分类组','group','neutral',group.id)}</div>
       ${children.map(cat=>`<div class="manage-row"><h3>${esc(cat.name)} ${cat.archived?'<span class="chip">已归档</span>':''}</h3>${button('编辑','category','neutral',cat.id)}</div>`).join('')}</section></details>`;
   }).join('');

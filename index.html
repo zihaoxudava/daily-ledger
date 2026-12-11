@@ -16,15 +16,15 @@
 </head>
 <body>
   <div id="page-wallpaper" class="page-wallpaper" aria-hidden="true"></div>
-  <aside class="sidebar" aria-label="主导航">
+  <aside class="sidebar">
     <a class="brand" href="#overview"><img src="./apple-touch-icon.png" alt="" width="40" height="40"><span>日常账本<small>个人账本</small></span></a>
-    <nav class="side-nav" id="side-nav"></nav>
+    <nav class="side-nav" id="side-nav" aria-label="侧边主导航"></nav>
     <button class="button primary side-add" data-action="new">＋ 记一笔</button>
     <div class="sidebar-foot"><span class="status-dot"></span><span>账本数据存于本机</span></div>
   </aside>
   <header class="mobile-bar">
     <a class="brand" href="#overview"><img src="./apple-touch-icon.png" alt="" width="34" height="34">日常账本</a>
-    <button type="button" id="mobile-status" class="offline-badge" data-action="offline-info" aria-live="polite"><span class="status-dot"></span>本机账本</button>
+    <button type="button" id="mobile-status" class="offline-badge" data-action="offline-info"><span class="status-dot"></span>本机账本</button>
   </header>
   <div class="update-notice" id="update-notice" hidden>
     <span role="status" id="update-title">新版已就绪</span>
@@ -43,14 +43,14 @@
     </aside>
   </div>
   <div class="update-notice" id="backup-progress" hidden>
-    <span id="backup-progress-label" role="status">正在读取账本</span>
+    <span id="backup-progress-label">正在读取账本</span>
     <progress aria-label="备份进度" max="100"></progress>
     <button class="button secondary" type="button" data-action="confirm-backup" hidden>文件已保存</button>
   </div>
   <main id="content" class="workspace" aria-busy="true">
     <section class="panel system-message"><h1>正在打开账本…</h1><p>请稍候。</p></section>
   </main>
-  <nav class="tabbar" id="tabbar" aria-label="主导航"></nav>
+  <nav class="tabbar" id="tabbar" aria-label="底部主导航"></nav>
   <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
   <dialog id="quick-category" aria-labelledby="quick-category-title"></dialog>
   <dialog id="attachment-preview" aria-labelledby="attachment-title">
@@ -58,7 +58,8 @@
     <div class="modal-body"><img alt="附件照片"><p class="error" hidden>无法预览这张照片，可以保存原文件查看。</p></div>
     <footer class="modal-foot"><button type="button" class="button secondary" data-download>保存原文件</button></footer>
   </dialog>
-  <div class="toast" id="toast" role="status" hidden></div>
+  <p id="live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+  <div class="toast" id="toast" aria-hidden="true" hidden></div>
   <input type="file" id="file-input" hidden>
   <noscript><div class="system-message">日常账本需要开启 JavaScript。</div></noscript>
   <script type="module" src="./app.js"></script>

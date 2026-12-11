@@ -253,7 +253,14 @@ function closeModal() {
   });
 }
 
+function announce(message) {
+  const live=$('#live')
+  live.textContent=''
+  queueMicrotask(()=>{ live.textContent=message })
+}
+
 function tell(message, success=false) {
+  announce(message)
   toast.innerHTML = `${success?icon('check'):''}<span>${esc(message)}</span>`;
   toast.hidden = false;
   toastAnimation?.cancel();
@@ -300,6 +307,7 @@ function route(resetScroll=false) {
     showMobileBar();
   }
   if (book && previous && previous!==page) {
+    announce(`${content.querySelector('h1')?.textContent ?? '页面'} 已打开`)
     pageAnimation?.cancel();
     pageAnimation=enter(content,{y:10,duration:210});
   }
@@ -321,6 +329,31 @@ function finishMonthOverview(month) {
   else location.replace('#'+monthOrigin());
 }
 
+function replaceContent(root,html) {
+  const active=document.activeElement
+  const track=root.contains(active)
+  const y=scrollY
+  const key=node=>node.dataset.focusKey || node.id ||
+    (node.dataset.filter && 'filter:'+node.dataset.filter) ||
+    (node.dataset.selectEntry && 'entry:'+node.dataset.selectEntry) ||
+    (node.dataset.action && JSON.stringify([node.dataset.action,node.dataset.id]))
+  const match=track && key(active)
+  const parent=track && active.closest('section[id]')
+  root.innerHTML=html
+  if (!track) return
+  const target=match && [...root.querySelectorAll('button,input,select,textarea,a')].find(node=>!node.disabled && key(node)===match)
+  if (target) target.focus({preventScroll:true})
+  else {
+    const fallback=(parent && document.getElementById(parent.id)) || root
+    const prior=fallback.getAttribute('tabindex')
+    fallback.tabIndex=-1
+    fallback.focus({preventScroll:true})
+    if (prior===null) fallback.removeAttribute('tabindex')
+    else fallback.setAttribute('tabindex',prior)
+  }
+  scrollTo(0,y)
+}
+
 function render() {
   const navPage=page==='months' ? monthOrigin() : page;
   const active=navSection(navPage);
@@ -338,7 +371,7 @@ function render() {
   if (storageError) {
     content.innerHTML = `<section class="panel system-message"><h1>无法打开本机账本</h1><p>${esc(storageError)}</p><p>请退出无痕模式，并从添加到主屏幕的图标重新打开。</p><p><button class="button primary" data-action="reload" type="button">重试</button> <button class="button secondary" data-action="backup" type="button">先尝试导出备份</button></p></section>`
   } else if (book) {
-    content.innerHTML = pages[page](book,ui);
+    replaceContent(content,pages[page](book,ui))
     if (page==='files') {
       const line=$('#storage-usage')
       storageEstimate().then(info=>{
@@ -664,12 +697,53 @@ async function capturePayments() {
   finally { capturing=false; }
 }
 
+function clearFieldError(form) {
+  const invalid=form.querySelector('[aria-invalid="true"]')
+  if (!invalid) return
+  invalid.removeAttribute('aria-invalid')
+  invalid.removeAttribute('aria-describedby')
+  invalid.closest('.batch-row')?.classList.remove('has-error')
+}
+
+function fieldError(form,element,message,field) {
+  clearFieldError(form)
+  const number=Number(message.match(/^第 (\d+) 笔/)?.[1])
+  const row=field?.closest('.batch-row') || (number?batchRows()[number-1]:null)
+  const names=[[/金额|余额/,'amount'],[/转入/,'to'],[/账户/,'account'],[/分类组/,'group'],[/分类/,'category'],
+    [/日期/,'date'],[/时间/,'time'],[/名称/,'name'],[/照片|附件/,'note'],[/背景|MB/,'media']]
+  const name=names.find(([pattern])=>pattern.test(message))?.[1]
+  if (!field && name) field=row?rowControl(row,name):form.elements.namedItem(name)
+  element.id ||= 'category-error'
+  element.textContent=row && !number?`第 ${batchRows().indexOf(row)+1} 笔：${message}`:message
+  element.hidden=false
+  if (!field?.focus || field.hidden || field.disabled) {
+    element.scrollIntoView({block:'nearest'})
+    return
+  }
+  field.setAttribute('aria-invalid','true')
+  field.setAttribute('aria-describedby',element.id)
+  row?.classList.add('has-error')
+  row?.scrollIntoView({block:'nearest'})
+  field.focus({preventScroll:true})
+  field.scrollIntoView({block:'center'})
+}
+
+document.addEventListener('invalid',event=>{
+  const field=event.target
+  const form=field.form
+  const error=form?.querySelector('#modal-error') ?? form?.closest('#quick-category')?.querySelector('.error')
+  if (!error) return
+  event.preventDefault()
+  if (field===form.querySelector(':invalid:not(fieldset)')) fieldError(form,error,field.validationMessage,field)
+},true)
+document.addEventListener('input',event=>{
+  if (event.target.getAttribute('aria-invalid')==='true') clearFieldError(event.target.form)
+})
+
 function errorInModal(message) {
   const element = $('#modal-error');
   if (!element) { tell(message); return; }
-  element.textContent=message;
-  element.hidden=false;
-  if (modal.kind==='batch') element.scrollIntoView({block:'nearest'});
+  fieldError(element.closest('form'),element,message)
 }
 
 function entryFields(type, fields={}, prefix='') {
@@ -821,9 +895,9 @@ function openBulkDateTime() {
   modalFrame({kind:'bulk-datetime',ids},'批量改时间',`
     <p>已选 ${ids.length} 笔账目。</p>
     ${label('日期',`<select name="date-mode">${optionMap(dateModes,'keep')}</select>`)}
-    <fieldset class="bulk-field" data-bulk-field="date" disabled hidden>${label('新日期',dateInput('date',today()))}</fieldset>
+    <fieldset class="bulk-field" data-bulk-field="date" disabled hidden><legend class="sr-only">批量修改日期</legend>${label('新日期',dateInput('date',today()))}</fieldset>
     ${label('具体时间',`<select name="time-mode">${optionMap(timeModes,'keep')}</select>`)}
-    <fieldset class="bulk-field" data-bulk-field="time" disabled hidden>${label('新时间','<input type="time" name="time" required>')}</fieldset>`,
+    <fieldset class="bulk-field" data-bulk-field="time" disabled hidden><legend class="sr-only">批量修改时间</legend>${label('新时间','<input type="time" name="time" required>')}</fieldset>`,
     cancel+submit(`保存 ${ids.length} 笔`));
 }
 
@@ -1080,8 +1154,7 @@ async function saveQuickCategory(event) {
     channel?.postMessage('change');
     categoryDialog.close();
   } catch (error) {
-    errorLine.textContent=showError(error);
-    errorLine.hidden=false;
+    fieldError(form,errorLine,showError(error))
   } finally {
     if (event.submitter) event.submitter.disabled=false;
     busy=false;
@@ -1197,6 +1270,8 @@ function reportBackupProgress(done,total) {
   const progress=badge.querySelector('progress');
   const percent=Math.round(done/total*100);
   if (progress.value===percent && progress.hasAttribute('value')) return;
+  const step=Math.floor(percent/25)*25
+  if (step>progress.value) announce(`正在打包 ${step}%`)
   progress.value=percent;
   $('#backup-progress-label').textContent=`正在打包 · ${percent}%`;
 }
@@ -1585,10 +1660,11 @@ async function submitModal(event) {
       const date=get('date');
       must(validDate(date),'请选择有效的统一日期。');
       const files=new Map();
-      const rows=batchRows().map(row=>{
+      const rows=batchRows().map((row,index)=>{
         const prefix=rowPrefix(row);
         const field=key=>get(prefix+key);
-        return {field,note:readNote(row,field('note'),files)};
+        try { return {field,note:readNote(row,field('note'),files)} }
+        catch (error) { throw new Error(`第 ${index+1} 笔：${showError(error)}`) }
       });
       await commit(current=>{
         const entries=rows.map(({field,note},index)=>{
@@ -1664,9 +1740,17 @@ async function inspectFile() {
   }
 }
 
+function announceRecords() {
+  const data=$('#records-list [data-count]')?.dataset
+  if (data) announce(`共 ${data.count} 笔，已显示 ${data.shown} 笔`)
+}
+
 function renderRecordResults() {
   const section=$('#records-list');
-  if (section) section.innerHTML=recordsList(book,ui);
+  if (section) {
+    replaceContent(section,recordsList(book,ui))
+    announceRecords()
+  }
 }
 
 const visibleEntryChecks=()=>[...content.querySelectorAll('[data-select-entry]')];
@@ -1795,6 +1879,7 @@ const actions = {
     }
     ui.limit=50;
     render();
+    announce(`已切换到 ${ui.month.slice(0,4)}年${Number(ui.month.slice(5))}月`)
   },
   'open-months':()=>{
     ui.monthOverviewYear=Number(ui.month.slice(0,4));
@@ -1807,7 +1892,7 @@ const actions = {
   },
   'select-month':finishMonthOverview,
   'close-months':()=>finishMonthOverview(),
-  'filter-scope':id=>{ ui.filter.all=id==='all'; ui.entrySelection?.clear(); ui.limit=50; render(); },
+  'filter-scope':id=>{ ui.filter.all=id==='all'; ui.entrySelection?.clear(); ui.limit=50; render(); announceRecords() },
   'filter-attachments':(_id,button)=>{
     ui.filter.attachments=!ui.filter.attachments;
     button.setAttribute('aria-pressed',String(ui.filter.attachments));
@@ -2006,7 +2091,9 @@ if (channel) channel.onmessage=()=>refresh();
 function offlineStatus() {
   ui.offlineReady=!!android || !!navigator.serviceWorker?.controller;
   const status=$('#mobile-status');
+  const previous=status.textContent
   status.innerHTML=`<span class="status-dot"></span>${ui.offlineReady ? navigator.onLine?'离线可用':'离线中' : '本机账本'}`;
+  if (status.textContent!==previous) announce(status.textContent)
   if (page==='settings' && book && !dialog.open) render();
 }
 const workers = android ? null : navigator.serviceWorker;
