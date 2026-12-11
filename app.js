@@ -1355,12 +1355,21 @@ async function exportCompleteBackup(encrypted=false) {
 }
 
 function showRestorePreview(next,state) {
-  const {added,overwritten,removed,ledgers,attachments}=compareRestore(ui.root,next);
-  modalFrame({...state,expected:JSON.stringify(ui.root)},state.kind==='undo-restore'?'撤销上次恢复':'预览恢复结果',
+  const {added,overwritten,removed,ledgers,attachments,wallpapers,missing,changed}=compareRestore(ui.root,next)
+  const risks=[]
+  if (removed) risks.push(`移除 ${removed} 笔账目`)
+  if (missing) risks.push(`移除 ${missing} 个附件`)
+  if (changed) risks.push(`替换或移除 ${changed} 页壁纸设置`)
+  const confirmLoss=risks.length>0
+  modalFrame({...state,confirmLoss,expected:JSON.stringify(ui.root)},state.kind==='undo-restore'?'撤销上次恢复':'预览恢复结果',
     `${state.name?`<p>${esc(state.name)}</p>`:''}
     <div class="field-row"><p><strong>新增 ${added} 笔</strong></p><p><strong>同编号覆盖 ${overwritten} 笔</strong></p>
     <p><strong>移除 ${removed} 笔</strong></p><p>恢复后 ${ledgers} 个账本</p></div>
-    <p>恢复后会使用这份备份里的账户、分类、借款、预算和 ${attachments} 个附件。当前内容会保留为一份可撤销的快照。</p>`,
+    <p>恢复后有 ${attachments} 个附件、${wallpapers} 页壁纸设置。所有账本、账户、分类、借款和预算都将以备份为准。</p>
+    ${confirmLoss?`<div class="restore-warning" role="alert"><strong>请先核对将被替换的内容</strong>
+      <p>本次操作会${esc(risks.join('，'))}。建议先取消并导出当前完整备份。</p></div>`:''}
+    <p>本机只保留一次撤销机会。本次操作会把当前内容保存为快照，替换上一次快照。</p>
+    ${confirmLoss?'<label class="option-check"><input type="checkbox" name="confirm-loss" required>我已核对以上变动，同意替换当前数据</label>':''}`,
     cancel+submit(state.kind==='undo-restore'?'确认撤销':'替换并恢复'));
 }
 
@@ -1577,6 +1586,7 @@ async function submitModal(event) {
         if (state.collection==='savings') current.savingDeposits=current.savingDeposits.filter(item=>item.plan!==state.id);
       },'已删除');
     } else if (state.kind==='restore' || state.kind==='undo-restore') {
+      must(!state.confirmLoss || data.has('confirm-loss'),'请先核对将被替换的内容。')
       useRoot(state.kind==='restore'?await restoreBook(state.data,state.files,state.expected):
         await undoRestore(state.id,state.expected));
       selectLedger('main','files');

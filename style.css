@@ -280,6 +280,8 @@ dialog::backdrop { background:#10251fb2; }
 .modal-head { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:15px 18px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--paper); z-index:1; }
 .modal-body { padding:16px 18px; display:grid; gap:13px; }
 .modal-body p { color:var(--muted); line-height:1.6; }
+.restore-warning { border:1px solid var(--danger); border-radius:12px; padding:12px; color:var(--danger); }
+.restore-warning p { margin-top:5px; color:var(--ink); }
 .modal-foot { display:flex; gap:8px; justify-content:flex-end; align-items:center; border-top:1px solid var(--line); padding:12px 18px; background:var(--paper); }
 .modal-foot .primary { flex:1; }
 .entry-tools { display:flex; justify-content:flex-end; }

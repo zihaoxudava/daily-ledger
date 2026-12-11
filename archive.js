@@ -44,7 +44,20 @@ export function compareRestore(before,after) {
     else added++;
   }
   for (const id of current.keys()) if (!incoming.has(id)) removed++;
-  return {added,overwritten,removed,ledgers:ledgerScopes(after).length,attachments:attachmentIndex(after).size};
+  const assets=book=>{
+    const files=attachmentIndex(book)
+    const walls=new Map()
+    for (const [page,wall] of Object.entries(book.wallpapers ?? {})) {
+      if (wall.media) files.delete(wall.media.id)
+      walls.set(page,wall)
+    }
+    return {files,walls}
+  }
+  const from=assets(before),to=assets(after)
+  const missing=[...from.files.keys()].filter(id=>!to.files.has(id)).length
+  const changed=[...from.walls].filter(([page,wall])=>JSON.stringify(wall)!==JSON.stringify(to.walls.get(page))).length
+  return {added,overwritten,removed,ledgers:ledgerScopes(after).length,attachments:to.files.size,
+    wallpapers:to.walls.size,missing,changed}
 }
 
 export async function writeBackupZip(book,read,progress,output) {
