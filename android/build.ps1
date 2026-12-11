@@ -36,6 +36,7 @@ foreach ($file in $siteFiles) {
 Copy-Item (Join-Path $root 'icon-512.png') (Join-Path $resources 'drawable-nodpi\ledger_icon.png') -Force
 Copy-Item (Join-Path $PSScriptRoot 'res\drawable-nodpi\*.png') (Join-Path $resources 'drawable-nodpi') -Force
 Copy-Item (Join-Path $PSScriptRoot 'res\values') -Destination $resources -Recurse -Force
+Copy-Item (Join-Path $PSScriptRoot 'res\values-night') -Destination $resources -Recurse -Force
 
 $sources = (Get-ChildItem (Join-Path $PSScriptRoot 'src') -Filter '*.java').FullName
 $java = Join-Path $JavaHome 'bin\javac.exe'
