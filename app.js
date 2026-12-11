@@ -427,7 +427,9 @@ async function flushRefresh() {
       if (added>0) tell(`已自动记入 ${added} 笔到期账单`);
     }
   } catch (error) {
-    if (book) tell(`保存未完成：${showError(error)}`)
+    if (!android && error?.name==='VersionError') {
+      storageError='本机账本由更高版本创建，已暂停写入。请更新应用，或先尝试只读导出完整 ZIP。请勿卸载或清除网站数据。'
+    } else if (book) tell(`保存未完成：${showError(error)}`)
     else storageError=showError(error)
   } finally {
     refreshing=false;
@@ -1333,7 +1335,7 @@ async function exportCompleteBackup(encrypted=false) {
       if (encrypted) return pack()
       if (android) await saveNativeArchive(name,pack);
       else await download(name,await pack());
-    });
+    },!!storageError)
     if (encrypted) {
       const password=await backupPassword(true)
       if (password===null) return
@@ -1946,7 +1948,7 @@ document.addEventListener('click',async event=>{
   const button=event.target.closest('[data-action]');
   if (!button || button.disabled || busy) return;
   const {action,id}=button.dataset;
-  if (!book && !['reload','offline-info','close','backup','confirm-backup'].includes(action)) return
+  if ((!book || storageError) && !['reload','offline-info','close','backup','confirm-backup'].includes(action)) return
   if (!Object.hasOwn(actions,action)) return;
   runningActions++;
   try { await actions[action](id,button,event); }
@@ -2133,7 +2135,7 @@ function queueAutomaticReload() {
   if ((!automaticReload && !waitingWorker) || document.visibilityState!=='visible') return
   automaticTimer=setTimeout(()=>{
     if (document.visibilityState!=='visible') return;
-    if (!book || dialog.open || busy || refreshing || pickingFile || runningActions || exportingBackup || ui.entrySelection ||
+    if ((!book && !storageError) || dialog.open || busy || refreshing || pickingFile || runningActions || exportingBackup || ui.entrySelection ||
       document.activeElement?.matches('input,select,textarea,[contenteditable="true"]')) {
       queueAutomaticReload();
       return;

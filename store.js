@@ -293,7 +293,25 @@ export async function readAttachment(item) {
   });
 }
 
-export async function readBackup() {
+function openForExport() {
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open(DB)
+    request.onupgradeneeded=()=>request.transaction.abort()
+    request.onerror=()=>reject(new Error('无法只读打开原账本。请保留本机数据，并用最新版本重试。'))
+    request.onsuccess=()=>{
+      const database=request.result
+      if (!database.objectStoreNames.contains(STORE)) {
+        database.close()
+        reject(new Error('当前版本无法识别原账本，请更新应用后再导出。'))
+        return
+      }
+      database.onversionchange=()=>database.close()
+      resolve(database)
+    }
+  })
+}
+
+export async function readBackup(recovery=false) {
   if (android) {
     const snapshot=nativeWrite.then(async()=>{
       const book=await readBook();
@@ -304,16 +322,19 @@ export async function readBackup() {
     nativeWrite=snapshot.catch(()=>{});
     return snapshot;
   }
-  const database=await connect();
+  const database=recovery?await openForExport():await connect()
   return new Promise((resolve,reject)=>{
-    const transaction=database.transaction(STORE);
+    const transaction=database.transaction(STORE,'readonly')
     const store=transaction.objectStore(STORE);
     const files=new Map();
     let book;
     let error;
     readKeys(store,[KEY,PATHS],(stored,paths)=>{
       try {
-        book=withDefaults(stored ?? initial());
+        if (recovery && (!stored || stored.version!==1 || !Array.isArray(stored.entries))) {
+          throw new Error('没有读到可识别的原账本，已停止导出。请保留本机数据并更新应用。')
+        }
+        book=recovery?stored:withDefaults(stored ?? initial())
         for (const [id,item] of attachmentIndex(book)) {
           const attachment=store.get(pathFor(paths,id));
           attachment.onsuccess=()=>{
@@ -325,12 +346,12 @@ export async function readBackup() {
     });
     transaction.oncomplete=()=>resolve({book,files});
     transaction.onabort=()=>reject(error ?? transaction.error ?? new Error('读取备份中断，请重试。'));
-  });
+  }).finally(()=>{ if (recovery) database.close() })
 }
 
-export async function withBackupReader(run) {
+export async function withBackupReader(run,recovery=false) {
   if (!android) {
-    const {book,files}=await readBackup();
+    const {book,files}=await readBackup(recovery)
     return run(book,item=>files.get(item.id));
   }
   const operation=nativeWrite.then(async()=>run(await readBook(),readNativeAttachment));
